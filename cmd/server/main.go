@@ -48,10 +48,16 @@ func main() {
 
 	// Trust proxy addresses belonging to our Docker network.
 	// 172.19.0.0/16 is an RFC1918 private IPv4 subnet that we explicitly assigned to the Docker network
+	//
+	//
+	trustedProxyCIDR := "10.244.0.0/16"
+	if trustedProxyCIDR == "" {
+		log.Fatal("TRUSTED_PROXY_CIDR is not set")
+	}
 
-	_, trustedProxyNet, err := net.ParseCIDR("172.19.0.100/32") // the internal local network ip range of the docker network, same as an private ip.
+	_, trustedProxyNet, err := net.ParseCIDR(trustedProxyCIDR)
 	if err != nil {
-		log.Fatal(err)
+		log.Fatalf("invalid TRUSTED_PROXY_CIDR: %v", err)
 	}
 
 	server.RunServer(pool, redisClient, resendClient, trustedProxyNet)

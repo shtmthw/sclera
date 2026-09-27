@@ -12,11 +12,7 @@ jobs:
     if: >
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.event == 'push' &&
-      startsWith(github.event.workflow_run.head_branch, 'v') 
-    # ^ this checks if the head_branch of a git push starts with v or no (if its a version release the head breach would have a v0.0.1 declaration )
-    # if the head_branch isnt starting with a v infront of it, that will mean the head_branch is surely named main ( if it wasnt the ci wont even run )
-    # and the cd gets cancled, becuase the push request is a commit, not a version release
-    # git push origin main (the main here is the head_branch)
+      startsWith(github.event.workflow_run.head_branch, 'v')
 
     steps:
 
@@ -24,21 +20,17 @@ jobs:
         uses: actions/checkout@v7
         with:
           clean: true
-          ref: ${{ github.event.workflow_run.head_sha }} #is to prevent branch commit code merging with version release,
-          # by only grabbing the sha that causes the cd workflow to trigger, by default acions/checkout@v7 always grabs the latest
-          #commit, that being a commit to the main branch not a version release will also be caught and added into the released codebase.
-          #this here prevents this by only grabbing the sha that caused the cd to trriger and commit the changes and codebase of the version release,
-          
+          ref: ${{ github.event.workflow_run.head_sha }}
+
       - name: Extract Docker image metadata
         id: meta
         uses: docker/metadata-action@v6
         with:
-          images: matthew552/sclera #pulls my docker image
+          images: matthew552/sclera
           flavor: |
-           latest=true
+            latest=true
           tags: |
-            type=semver,pattern={{version}},value=${{ github.event.workflow_run.head_branch }} 
-            # sets the tag as the tag provided in head_branch
+            type=semver,pattern={{version}},value=${{ github.event.workflow_run.head_branch }}
 
       - name: Log in to Docker Hub
         uses: docker/login-action@v4
@@ -49,18 +41,47 @@ jobs:
       - name: Build and push Docker image
         uses: docker/build-push-action@v7
         with:
-          context: . #uses the exisitng Dockerfile into the codebase to build the new versions image and uploads it to docker hub
+          context: .
           push: true
-          tags: ${{ steps.meta.outputs.tags }} #makes use of the provided tag from head_branch 
+          tags: ${{ steps.meta.outputs.tags }}
           annotations: ${{ steps.meta.outputs.annotations }}
 
-      
-        # composes and hosts the server to the local computer
-      - name: Hosting the server
-        env: 
+      # Start PostgreSQL, Redis and SearXNG
+      - name: Hosting infrastructure
+        env:
+          POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+        run: |
+          docker compose up -d
+
+      # Create/update Kubernetes Secret used by Sclera Pods
+      - name: Configure Kubernetes secrets
+        env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           JWT_SECRET: ${{ secrets.JWT_SECRET }}
-          POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
-        run: docker compose up -d
- 
+        run: |
+          kubectl create secret generic sclera-secrets \
+            -n sclera \
+            --from-literal=DATABASE_URL="$DATABASE_URL" \
+            --from-literal=JWT_SECRET="$JWT_SECRET" \
+            --from-literal=RESEND_API_KEY="$RESEND_API_KEY" \
+            --dry-run=client \
+            -o yaml | kubectl apply -f -
+
+      # Deploy Kubernetes resources
+      - name: Deploy Kubernetes
+        run: |
+          kubectl apply -k k8s/
+
+          # Force Sclera Pods to pull the newly pushed :latest image
+          kubectl rollout restart deployment/sclera -n sclera
+
+          # Wait for Sclera rollout
+          kubectl rollout status deployment/sclera -n sclera --timeout=180s
+
+          # Verify NGINX rollout
+          kubectl rollout status deployment/nginx -n sclera --timeout=180s
+
+          # Show final state
+          kubectl get pods -n sclera -o wide
+          kubectl get hpa -n sclera

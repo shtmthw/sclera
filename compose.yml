@@ -1,43 +1,25 @@
 services:
-  server:
-    image: matthew552/sclera:latest
-    environment:
-      DATABASE_URL: ${DATABASE_URL}
-      JWT_SECRET: ${JWT_SECRET}
-      REDIS_ADDR: redis:6379
-      SEARXNG_BASE_URL: http://searxng-core:8080
-      RESEND_API_KEY: ${RESEND_API_KEY}
-    ports:
-      - "0.0.0.0:8081:8080"
-    depends_on:
-      redis:
-        condition: service_healthy
-      database:
-        condition: service_healthy
-    networks:
-      - sclera-network
-
   database:
-  # does not  need to be portmapped as this has no need to talk to hosts localhost, and assinging a containter
-  # to a network automatically creates a bridge between the container of that network allowing the containers to comm
-  # database;5432 being hosted thru bridge (the network itself) of this image here,gs
     image: postgres:latest
+
     environment:
       POSTGRES_USER: matthew
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_DB: scleraDatabase
+
     healthcheck:
       test: ["CMD", "pg_isready", "-U", "matthew", "-d", "scleraDatabase"]
       interval: 5s
       timeout: 5s
       retries: 5
       start_period: 10s
+
     ports:
-      - "127.0.0.1:5433:5432"
+      - "0.0.0.0:5433:5432"
+
     volumes:
-      - postgres-data:/var/lib/postgresql # postgres-data is a volume stored in my localmachine which takes the data out
-                                               # of the dir /var/lib/postgresql/data in the containers file system, thus
-                                               # even on container restarts or deletion the data presists
+      - postgres-data:/var/lib/postgresql/data
+
     networks:
       - sclera-network
 
@@ -45,46 +27,38 @@ services:
     container_name: ratelimit-redis
     image: docker.io/redis:7-alpine
     restart: unless-stopped
+
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
       timeout: 3s
       retries: 5
-    # No ports: published here either — only "app" needs to reach
-    # Redis, and it does so over testNet by service name ("redis").
+
+    ports:
+      - "192.168.0.103:6380:6379"
+
     networks:
       - sclera-network
-
-  nginx:
-    container_name: ratelimit-nginx
-    image: docker.io/nginx:latest
-    restart: unless-stopped
-    ports:
-      - "0.0.0.0:81:80"        # only nginx is exposed to the host, and only on loopback
-    networks:
-      sclera-network:
-        ipv4_address: 172.19.0.100
-    volumes:
-      - ./nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro
-
 
   searxng-core:
     container_name: searxng-core
     image: docker.io/searxng/searxng:latest
     restart: unless-stopped
+
     ports:
-      - "127.0.0.1:3000:3000"
+      - "0.0.0.0:8080:8080"
+
     networks:
       - sclera-network
+
     volumes:
       - ./searXNG/searxng/core-config/:/etc/searxng/
-      - core-data:/var/cache/searxng/
+      - core-data:/var/cache/searxng
 
-#random cmnt to git commit
-networks: # lets you configure networks being used here
+networks:
   sclera-network:
-    external: true # uses pre-existing network
+    external: true
 
-volumes: # lets you configure volumes being used here
+volumes:
   core-data:
-  postgres-data: # the database cotainer uses this volume to track data
+  postgres-data:

@@ -3,3 +3,4 @@
 tmp/
 *.exe
 .opencode/cache/
+/k8s/secret.yaml
