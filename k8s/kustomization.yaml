@@ -5,7 +5,6 @@ namespace: sclera
 
 resources:
   - namespace.yaml
-  - secret.yaml
   - external-services.yaml
   - sclera.yaml
   - sclera-hpa.yaml
