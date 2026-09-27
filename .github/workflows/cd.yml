@@ -68,7 +68,7 @@ jobs:
             --dry-run=client \
             -o yaml | kubectl apply -f -
 
-      # Deploy Kubernetes resources
+      # Deploy Kubernetes resources hell yeah
       - name: Deploy Kubernetes
         run: |
           kubectl apply -k k8s/
