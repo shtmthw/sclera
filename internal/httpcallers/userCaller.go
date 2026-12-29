@@ -636,7 +636,7 @@ func CallSendVerificationMail(resendClient *resend.Client, pool *pgxpool.Pool, r
 			return
 		}
 
-		log.Println("Successfully made the OTP: ", OTP)
+		log.Println("Successfully made the OTP")
 
 		// EMAIL HANDLING
 		emailConfig := &resend.SendEmailRequest{

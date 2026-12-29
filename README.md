@@ -34,7 +34,7 @@ You need Go, Docker, a Kubernetes cluster, and Ollama.
    | --- | --- |
    | `DATABASE_URL` | PostgreSQL connection string |
    | `POSTGRES_PASSWORD` | Password for the Compose database |
-   | `JWT_SECRET` | Signs login tokens. Export it as a real environment variable; `.env` is loaded too late for it |
+   | `JWT_SECRET` | Signs login tokens; logins fail if it is empty |
    | `REDIS_ADDR` | Redis `host:port` |
    | `RESEND_API_KEY` | Sends password reset emails |
    | `SEARXNG_BASE_URL` | SearXNG URL |

@@ -1,6 +1,7 @@
 package authentication
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"time"
@@ -8,9 +9,26 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 )
 
-var secretKey = []byte(os.Getenv("JWT_SECRET"))
+var ErrMissingJWTSecret = errors.New("JWT_SECRET is not set")
+
+// jwtSecret reads the signing key on use instead of in a package variable,
+// because package variables are set before main() loads the .env file.
+// An empty key is rejected, as anyone could forge tokens signed with it.
+func jwtSecret() ([]byte, error) {
+	secret := os.Getenv("JWT_SECRET")
+	if secret == "" {
+		return nil, ErrMissingJWTSecret
+	}
+
+	return []byte(secret), nil
+}
 
 func CreateToken(userID int) (string, error) {
+	secretKey, err := jwtSecret()
+	if err != nil {
+		return "", err
+	}
+
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256,
 		jwt.MapClaims{
 			"userID": userID,
@@ -27,7 +45,7 @@ func CreateToken(userID int) (string, error) {
 
 func VerifyToken(tokenString string) (int, error) {
 	token, err := jwt.Parse(tokenString, func(token *jwt.Token) (interface{}, error) {
-		return secretKey, nil
+		return jwtSecret()
 	})
 
 	if err != nil {
